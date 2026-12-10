@@ -6,11 +6,6 @@ import {
 
 import type { Block } from './util.ts'
 
-export interface UnzipBatchResult {
-  data: Uint8Array
-  offsets: number[]
-}
-
 function blocksToTypedArrays(blocks: Block[]) {
   const inputOffsets = new Uint32Array(blocks.length)
   const inputLengths = new Uint32Array(blocks.length)
@@ -22,16 +17,16 @@ function blocksToTypedArrays(blocks: Block[]) {
   return { inputOffsets, inputLengths }
 }
 
-export async function unzipBatch(
+export function unzipBatch(
   data: Uint8Array,
   blocks: Block[],
   maxOutputSize: number,
-): Promise<UnzipBatchResult> {
+) {
   const { inputOffsets, inputLengths } = blocksToTypedArrays(blocks)
   return inflateRawBatch(data, inputOffsets, inputLengths, maxOutputSize)
 }
 
-export async function decompressAndParseBigWigBlocks(
+export function decompressAndParseBigWigBlocks(
   data: Uint8Array,
   blocks: Block[],
   maxOutputSize: number,
@@ -49,7 +44,7 @@ export async function decompressAndParseBigWigBlocks(
   )
 }
 
-export async function decompressAndParseSummaryBlocks(
+export function decompressAndParseSummaryBlocks(
   data: Uint8Array,
   blocks: Block[],
   maxOutputSize: number,

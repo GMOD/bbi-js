@@ -36,9 +36,7 @@ class ConcurrencyProbe extends FilehandleDouble {
 
 const wholeGenomeRegions = async (bw: BigWig) => {
   const header = await bw.getHeader()
-  return (
-    Object.values(header.refsByNumber) as { name: string; length: number }[]
-  ).map(r => ({
+  return Object.values(header.refsByNumber).map(r => ({
     refName: r.name,
     start: 0,
     end: Math.min(r.length, 2_000_000),

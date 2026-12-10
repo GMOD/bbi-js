@@ -28,9 +28,11 @@ class CountingFile extends FilehandleDouble {
 test('getFeaturesMulti matches per-region getFeatures', async () => {
   const bw = new BigWig({ path: 'test/data/cDC.bw' })
   const header = await bw.getHeader()
-  const regions = (
-    Object.values(header.refsByNumber) as { name: string; length: number }[]
-  ).map(r => ({ refName: r.name, start: 0, end: r.length }))
+  const regions = Object.values(header.refsByNumber).map(r => ({
+    refName: r.name,
+    start: 0,
+    end: r.length,
+  }))
   const scale = 1000 / 250_000_000
 
   const multi = await bw.getFeaturesMulti(regions, { scale })
@@ -49,9 +51,11 @@ test('getFeaturesMulti coalesces whole-genome reads', async () => {
   const fhLoop = new CountingFile(new LocalFile('test/data/cDC.bw'))
   const bwLoop = new BigWig({ filehandle: fhLoop })
   const headerLoop = await bwLoop.getHeader()
-  const regions = (
-    Object.values(headerLoop.refsByNumber) as { name: string; length: number }[]
-  ).map(r => ({ refName: r.name, start: 0, end: r.length }))
+  const regions = Object.values(headerLoop.refsByNumber).map(r => ({
+    refName: r.name,
+    start: 0,
+    end: r.length,
+  }))
   const scale = 1000 / 250_000_000
 
   const afterHeaderLoop = fhLoop.reads

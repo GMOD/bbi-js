@@ -3,12 +3,6 @@ import { expect, test, vi } from 'vitest'
 
 import { BigWig, parseBigWig } from '../src/index.ts'
 
-import type { BigWigHeaderWithRefNames } from '../src/index.ts'
-
-interface ExtendedHeader extends BigWigHeaderWithRefNames {
-  iWasMemoized: boolean
-}
-
 test('loads bedgraph bigwig file', async () => {
   const ti = new BigWig({ path: 'test/data/volvox.bw' })
   const feats1 = await ti.getFeatures('ctgA', 0, 100, { scale: 1 })
@@ -133,10 +127,7 @@ test('matches bigWigToBedGraph', async () => {
 
 test('test memoize', async () => {
   const ti = new BigWig({ path: 'test/data/cow.bw' })
-  const ret = (await ti.getHeader()) as ExtendedHeader
-  ret.iWasMemoized = true
-  const ret2 = (await ti.getHeader()) as ExtendedHeader
-  expect(ret2.iWasMemoized).toEqual(true)
+  expect(await ti.getHeader()).toBe(await ti.getHeader())
 })
 
 // xtest('abort loading a bigwig file', async () => {

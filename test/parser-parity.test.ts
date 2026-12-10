@@ -2,6 +2,12 @@ import { expect, test } from 'vitest'
 
 import { BigWig } from '../src/index.ts'
 
+import type {
+  BigWigFeatureArrays,
+  Feature,
+  SummaryFeatureArrays,
+} from '../src/index.ts'
+
 // Four parsers read the same on-disk records, and which one runs is decided by
 // things a caller never sees — whether the file is compressed, whether it asked
 // for objects or typed arrays, whether it named one region or several:
@@ -47,54 +53,46 @@ interface Row {
   maxScore?: number
 }
 
-const fromArrays = (a: {
-  starts: Int32Array
-  ends: Int32Array
-  scores: Float32Array
-  minScores?: Float32Array
-  maxScores?: Float32Array
-  isSummary: boolean
-}): Row[] =>
+const fromArrays = (a: BigWigFeatureArrays | SummaryFeatureArrays): Row[] =>
   Array.from({ length: a.starts.length }, (_, i) => ({
     start: a.starts[i]!,
     end: a.ends[i]!,
     score: a.scores[i]!,
     ...(a.isSummary
-      ? { minScore: a.minScores![i], maxScore: a.maxScores![i] }
+      ? { minScore: a.minScores[i], maxScore: a.maxScores[i] }
       : {}),
   }))
 
-const fromFeatures = (feats: Row[]): Row[] =>
+// a missing score becomes NaN, which never equals a parsed one
+const fromFeatures = (feats: Feature[]): Row[] =>
   feats.map(f => ({
     start: f.start,
     end: f.end,
-    score: Math.fround(f.score),
+    score: Math.fround(f.score ?? Number.NaN),
     ...(f.minScore === undefined
       ? {}
       : {
           minScore: Math.fround(f.minScore),
-          maxScore: Math.fround(f.maxScore!),
+          maxScore: Math.fround(f.maxScore ?? Number.NaN),
         }),
   }))
 
 async function windows(bw: BigWig) {
   const header = await bw.getHeader()
-  const refs = Object.values(header.refsByNumber) as {
-    name: string
-    length: number
-  }[]
-  return refs.slice(0, 2).map(r => ({
-    refName: r.name,
-    start: 0,
-    end: Math.min(r.length, WINDOW),
-  }))
+  return Object.values(header.refsByNumber)
+    .slice(0, 2)
+    .map(r => ({
+      refName: r.name,
+      start: 0,
+      end: Math.min(r.length, WINDOW),
+    }))
 }
 
 // Windows whose edges land exactly on a record's own boundaries. The half-open
 // tests are `start < reqEnd && end > reqStart`, so only a query edge that
 // coincides with a record edge separates them from `<=` / `>=`; over arbitrary
 // windows an off-by-one filter agrees with a correct one on every file here.
-function boundaryWindows(pick: Row) {
+function boundaryWindows(pick: { start: number; end: number }) {
   return [
     { start: pick.start, end: pick.end },
     { start: Math.max(0, pick.start - 1), end: pick.start },
@@ -119,7 +117,7 @@ test.each(FILES)('%s: the object and typed-array parsers agree', async file => {
     const opts = { basesPerSpan }
     const objects = await bw.getFeatures(refName, start, end, opts)
     const arrays = await bw.getFeaturesAsArrays(refName, start, end, opts)
-    expect({ start, end, rows: fromFeatures(objects as Row[]) }).toEqual({
+    expect({ start, end, rows: fromFeatures(objects) }).toEqual({
       start,
       end,
       rows: fromArrays(arrays),
@@ -133,7 +131,7 @@ test.each(FILES)('%s: the object and typed-array parsers agree', async file => {
       compared += n
 
       const probe = await bw.getFeatures(refName, start, end, { basesPerSpan })
-      const pick = (probe as Row[])[Math.floor(probe.length / 2)]
+      const pick = probe[Math.floor(probe.length / 2)]
       if (pick) {
         for (const w of boundaryWindows(pick)) {
           await compareOne(refName, w.start, w.end, basesPerSpan)
@@ -153,7 +151,7 @@ test.each(FILES)('%s: the object and typed-array parsers agree', async file => {
       for (const [i, region] of regions.entries()) {
         expect({
           region: region.refName,
-          rows: fromFeatures(objects[i] as Row[]),
+          rows: fromFeatures(objects[i] ?? []),
         }).toEqual({
           region: region.refName,
           rows: fromArrays({
