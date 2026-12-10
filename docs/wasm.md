@@ -108,17 +108,17 @@ The crate has three entry points, all in
 Some reads call none of them; [parser-selection.md](./parser-selection.md)
 charts which of the four parsers a given call gets.
 
-**Calls are batched.** The reader passes all of a query's blocks at once, packed
-into a single input buffer with a `Uint32Array` of offsets and lengths, and gets
-a single output buffer back. One call per block would pay for a JS↔wasm call and
-a fresh allocation hundreds of times per query.
+**Calls are batched**: one call per block group, not per block
+([optimizations.md](optimizations.md#decompression)).
 
 **Rust parses BigWig records as well as decompressing them.**
 `decompress_and_parse_bigwig` inflates a block _and_ walks its fixed-width
 records, returning packed `starts`/`ends`/`scores` arrays. `getFeaturesAsArrays`
 returns those arrays as they are, so a base-resolution BigWig read allocates no
-per-record JS object at all. BigBed records are variable-width and contain a
-`rest` string, so bbi-js inflates them in wasm and parses them in JS.
+per-record JS object at all. Fusing the parse saves memory, not time
+([optimizations.md](optimizations.md#the-fused-wasm-call-lowers-memory-use-not-wall-clock-time)).
+BigBed records are variable-width and contain a `rest` string, so bbi-js
+inflates them in wasm and parses them in JS.
 
 **Blocks are zlib streams, but the inflate is raw.** Each BBI block starts with
 the 2-byte zlib header. `deflate_block` skips those two bytes and uses
