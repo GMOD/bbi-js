@@ -1,7 +1,7 @@
 import { LocalFile } from 'generic-filehandle2'
 import { expect, test, vi } from 'vitest'
 
-import { BigWig } from '../src/index.ts'
+import { BigWig, parseBigWig } from '../src/index.ts'
 
 import type { BigWigHeaderWithRefNames } from '../src/index.ts'
 
@@ -264,4 +264,12 @@ test('typed-array and object reads agree at every zoom level', async () => {
     // arrays store scores as float32, objects as float64, so compare at f32
     expect([...arrays.scores]).toEqual(objs.map(f => Math.fround(f.score!)))
   }
+})
+
+test('parseBigWig reads base resolution even when a JS caller passes scale', async () => {
+  const bw = new BigWig({ path: 'test/data/volvox.bw' })
+  const expected = await parseBigWig(bw)
+  expect(expected.length).toBeGreaterThan(0)
+  // @ts-expect-error scale is not accepted; the zoom level it picks has no base-resolution data
+  expect(await parseBigWig(bw, { scale: 0.001 })).toEqual(expected)
 })

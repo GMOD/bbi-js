@@ -48,8 +48,8 @@ at once, for a consumer closing a file it may hold on to.
 
 ## Options
 
-The feature readers, the byte-size methods and `parseBigWig` take an optional
-`opts` of type `RequestOptions2`:
+The feature readers and the byte-size methods take an optional `opts` of type
+`RequestOptions2`:
 
 | Option         | Description                                                      |
 | -------------- | ---------------------------------------------------------------- |
@@ -348,7 +348,8 @@ A raw feature, and the same feature parsed:
 
 Reads all features from every chromosome at base resolution, skipping
 chromosomes with no data. Returns `Promise<BigWigFeatureArrays[]>`, one entry
-per chromosome with data.
+per chromosome with data. `opts` takes only `signal` and `onProgress`; progress
+runs from zero to total once per chromosome.
 
 ```typescript
 import { BigWig, parseBigWig } from '@gmod/bbi'

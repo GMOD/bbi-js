@@ -32,6 +32,36 @@ const DEFAULT_CACHE_IDLE_TIMEOUT_MS = 3 * 60 * 1000
 const BIG_WIG_MAGIC = -2003829722
 const BIG_BED_MAGIC = -2021002517
 
+const TOTAL_SUMMARY_BYTES = 8 * 5
+
+const EMPTY_SUMMARY: Statistics = {
+  basesCovered: 0,
+  scoreMin: 0,
+  scoreMax: 0,
+  scoreSum: 0,
+  scoreSumSquares: 0,
+}
+
+function readTotalSummary(b: Uint8Array, offset: number): Statistics {
+  // Only reachable on a truncated/corrupt file: the header refetch already grew
+  // the request past offset + 40 unless it hit EOF first, in which case
+  // b.length is the whole file. Without this the DataView below throws a bare
+  // "Start offset N is outside the bounds of the buffer".
+  if (offset + TOTAL_SUMMARY_BYTES > b.length) {
+    throw new Error(
+      `totalSummary at offset ${offset} extends past the end of the file (${b.length} bytes), file may be truncated or corrupt`,
+    )
+  }
+  const view = getDataView(b, offset)
+  return {
+    basesCovered: getUint64(view, 0),
+    scoreMin: view.getFloat64(8, true),
+    scoreMax: view.getFloat64(16, true),
+    scoreSum: view.getFloat64(24, true),
+    scoreSumSquares: view.getFloat64(32, true),
+  }
+}
+
 export abstract class BBI {
   protected bbi: GenericFilehandle
 
@@ -144,7 +174,7 @@ export abstract class BBI {
     offset += 4
     const extHeaderOffset = getUint64(dataView, offset)
     offset += 8
-    const zoomLevels = [] as ZoomLevel[]
+    const zoomLevels: ZoomLevel[] = []
     for (let i = 0; i < numZoomLevels; i++) {
       const reductionLevel = dataView.getUint32(offset, true)
       offset += 4
@@ -170,40 +200,21 @@ export abstract class BBI {
     // in the buffer yet the string is truncated and we need a larger fetch
     const autoSqlTruncated = asOffset !== 0 && !b.includes(0, asOffset)
 
-    // refetch header if it is too large on first pass,
-    // 8*5 is the sizeof the totalSummary struct
+    // refetch header if it is too large on first pass
     if (
       !reachedEof &&
       (asOffset > requestSize ||
-        totalSummaryOffset > requestSize - 8 * 5 ||
+        totalSummaryOffset > requestSize - TOTAL_SUMMARY_BYTES ||
         autoSqlTruncated)
     ) {
       return this._getMainHeader(opts, requestSize * 2)
     }
 
-    let totalSummary: Statistics
-    if (totalSummaryOffset) {
-      // Only reachable on a truncated/corrupt file: the refetch above already
-      // grew the request past totalSummaryOffset + 40 unless we hit EOF first,
-      // in which case b.length is the whole file. Without this the DataView
-      // below throws a bare "Start offset N is outside the bounds of the
-      // buffer".
-      if (totalSummaryOffset + 8 * 5 > b.length) {
-        throw new Error(
-          `totalSummary at offset ${totalSummaryOffset} extends past the end of the file (${b.length} bytes), file may be truncated or corrupt`,
-        )
-      }
-      const summaryView = getDataView(b, totalSummaryOffset)
-      totalSummary = {
-        basesCovered: getUint64(summaryView, 0),
-        scoreMin: summaryView.getFloat64(8, true),
-        scoreMax: summaryView.getFloat64(16, true),
-        scoreSum: summaryView.getFloat64(24, true),
-        scoreSumSquares: summaryView.getFloat64(32, true),
-      }
-    } else {
-      throw new Error('no stats')
-    }
+    // Old version-1 files carry no total summary (offset 0); kent's
+    // bbiTotalSummary answers zeroes for them rather than refusing the file
+    const totalSummary = totalSummaryOffset
+      ? readTotalSummary(b, totalSummaryOffset)
+      : { ...EMPTY_SUMMARY }
 
     let autoSql = ''
     if (asOffset) {
@@ -240,7 +251,7 @@ export abstract class BBI {
     opts?: RequestOptions,
   ) {
     const refsByNumber: RefInfo[] = []
-    const refsByName = {} as Record<string, number>
+    const refsByName: Record<string, number> = {}
 
     const chromosomeTreeOffset = header.chromosomeTreeOffset
 
