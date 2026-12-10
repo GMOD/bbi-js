@@ -21,7 +21,7 @@ test('loads bedgraph bigwig file', async () => {
   expect(feats4).toMatchSnapshot()
 })
 
-// this originally failed due to complexity of src/range.ts code
+// this originally failed due to complexity of the old range-merging code
 // https://github.com/GMOD/bbi-js/issues/59
 test('sorted names', async () => {
   const ti = new BigWig({

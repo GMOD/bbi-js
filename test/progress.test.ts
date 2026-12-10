@@ -1,6 +1,23 @@
+import { LocalFile } from 'generic-filehandle2'
 import { expect, test } from 'vitest'
 
-import { BigWig } from '../src/index.ts'
+import { BigBed, BigWig } from '../src/index.ts'
+import { FilehandleDouble } from './filehandle-double.ts'
+
+import type { FilehandleOptions } from 'generic-filehandle2'
+
+class OptionsRecorder extends FilehandleDouble {
+  private file: LocalFile
+  readonly seen: FilehandleOptions[] = []
+  constructor(path: string) {
+    super()
+    this.file = new LocalFile(path)
+  }
+  read(length: number, position: number, opts: FilehandleOptions = {}) {
+    this.seen.push(opts)
+    return this.file.read(length, position)
+  }
+}
 
 function recorder() {
   const calls: [number, number][] = []
@@ -67,4 +84,59 @@ test('onProgress behaves the same for the typed-array and multi readers', async 
   const multiTotal = multi.calls[0]![1]
   expect(multiTotal).toBe(arraysTotal)
   expect(multi.calls.at(-1)).toEqual([multiTotal, multiTotal])
+})
+
+// bbi reports block progress itself; a filehandle also handed onProgress would
+// report every read a second time
+test.each([
+  [
+    'getFeatures',
+    (bw: BigWig, onProgress: () => void) =>
+      bw.getFeatures('ctgA', 0, 50000, { onProgress }),
+  ],
+  [
+    'getFeaturesAsArrays',
+    (bw: BigWig, onProgress: () => void) =>
+      bw.getFeaturesAsArrays('ctgA', 0, 50000, { onProgress }),
+  ],
+  [
+    'getFeaturesMulti',
+    (bw: BigWig, onProgress: () => void) =>
+      bw.getFeaturesMulti(
+        [
+          { refName: 'ctgA', start: 0, end: 20000 },
+          { refName: 'ctgA', start: 30000, end: 50000 },
+        ],
+        { onProgress },
+      ),
+  ],
+  [
+    'getFeaturesAsArraysMulti',
+    (bw: BigWig, onProgress: () => void) =>
+      bw.getFeaturesAsArraysMulti(
+        [
+          { refName: 'ctgA', start: 0, end: 20000 },
+          { refName: 'ctgA', start: 30000, end: 50000 },
+        ],
+        { onProgress },
+      ),
+  ],
+] as const)('%s never hands onProgress to the filehandle', async (_, run) => {
+  const filehandle = new OptionsRecorder('test/data/volvox.bw')
+  await run(new BigWig({ filehandle }), () => undefined)
+  expect(filehandle.seen.length).toBeGreaterThan(0)
+  for (const opts of filehandle.seen) {
+    expect(opts).not.toHaveProperty('onProgress')
+  }
+})
+
+test('BigBed getFeatures never hands onProgress to the filehandle', async () => {
+  const filehandle = new OptionsRecorder('test/data/volvox.bb')
+  await new BigBed({ filehandle }).getFeatures('ctgA', 0, 50000, {
+    onProgress: () => undefined,
+  })
+  expect(filehandle.seen.length).toBeGreaterThan(0)
+  for (const opts of filehandle.seen) {
+    expect(opts).not.toHaveProperty('onProgress')
+  }
 })

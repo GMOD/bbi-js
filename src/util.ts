@@ -1,5 +1,10 @@
 export const decoder = new TextDecoder('utf8')
 
+interface ByteRange {
+  min: number
+  max: number
+}
+
 export interface Block {
   offset: number
   length: number
@@ -106,4 +111,22 @@ export function groupBlocks(blocks: Block[]) {
   }
 
   return blockGroups
+}
+
+// Merges overlapping or adjacent byte ranges so that nearby R-tree nodes can
+// be fetched in a single read rather than many small reads
+export function mergeRanges(ranges: ByteRange[]) {
+  const merged: ByteRange[] = []
+  for (const range of ranges.toSorted((a, b) => a.min - b.min)) {
+    const last = merged.at(-1)
+    if (last && range.min <= last.max + 1) {
+      merged[merged.length - 1] = {
+        min: last.min,
+        max: Math.max(last.max, range.max),
+      }
+    } else {
+      merged.push(range)
+    }
+  }
+  return merged
 }

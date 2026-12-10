@@ -1,6 +1,5 @@
 import { SharedReadCache } from '@gmod/shared-read-cache'
 
-import { mergeRanges } from './range.ts'
 import {
   decompressAndParseBigWigBlocks,
   decompressAndParseSummaryBlocks,
@@ -12,6 +11,7 @@ import {
   getDataView,
   getUint64,
   groupBlocks,
+  mergeRanges,
 } from './util.ts'
 
 import type {
@@ -63,10 +63,8 @@ interface RegionTag {
   request: CoordRequest
 }
 
-interface CollectedBlocksMulti {
-  blockByOffset: Map<number, Block>
-  tagsByOffset: Map<number, RegionTag[]>
-}
+// Keyed by block file offset, in the order regions first surfaced each block
+type CollectedBlocksMulti = Map<number, { block: Block; tags: RegionTag[] }>
 
 interface Options {
   signal?: AbortSignal
@@ -143,21 +141,39 @@ function summaryRecordCount(b: Uint8Array) {
   return count
 }
 
-// Callers read itemCount off their own DataView and pass it, so this adds no
-// allocation and no per-record work.
-function assertBigWigBlockFits(
-  byteLength: number,
-  blockType: number,
-  itemCount: number,
-) {
+// Validates the declared item count against the block length before any caller
+// sizes an allocation from it
+function readSectionHeader(buffer: Uint8Array) {
+  assertWholeRecords('bigwig', buffer.byteLength, BIGWIG_HEADER_BYTES)
+  const dataView = getDataView(buffer)
+  const blockType = dataView.getUint8(20)
+  const itemCount = dataView.getUint16(22, true)
   const recordBytes = BIGWIG_RECORD_BYTES[blockType]
   if (recordBytes !== undefined) {
     assertWholeRecords(
       'bigwig',
-      byteLength,
+      buffer.byteLength,
       BIGWIG_HEADER_BYTES + itemCount * recordBytes,
     )
   }
+  return {
+    dataView,
+    blockStart: dataView.getInt32(4, true),
+    itemStep: dataView.getUint32(12, true),
+    itemSpan: dataView.getUint32(16, true),
+    blockType,
+    itemCount,
+  }
+}
+
+interface BigWigChunk {
+  starts: Int32Array
+  ends: Int32Array
+  scores: Float32Array
+}
+interface SummaryChunk extends BigWigChunk {
+  minScores: Float32Array
+  maxScores: Float32Array
 }
 
 function parseSummaryBlock(b: Uint8Array, request?: CoordRequest) {
@@ -249,15 +265,9 @@ function parseBigBedBlock(
 
 function parseBigWigBlock(buffer: Uint8Array, req?: CoordRequest) {
   const items: Feature[] = []
-  assertWholeRecords('bigwig', buffer.byteLength, BIGWIG_HEADER_BYTES)
-  const dataView = getDataView(buffer)
-  const blockStart = dataView.getInt32(4, true)
-  const itemStep = dataView.getUint32(12, true)
-  const itemSpan = dataView.getUint32(16, true)
-  const blockType = dataView.getUint8(20)
-  const itemCount = dataView.getUint16(22, true)
-  assertBigWigBlockFits(buffer.byteLength, blockType, itemCount)
-  let offset = 24
+  const { dataView, blockStart, itemStep, itemSpan, blockType, itemCount } =
+    readSectionHeader(buffer)
+  let offset = BIGWIG_HEADER_BYTES
   switch (blockType) {
     case 1: {
       for (let i = 0; i < itemCount; i++) {
@@ -305,16 +315,9 @@ function parseBigWigBlock(buffer: Uint8Array, req?: CoordRequest) {
 function parseBigWigBlockAsArrays(
   buffer: Uint8Array,
   req: CoordRequest,
-): { starts: Int32Array; ends: Int32Array; scores: Float32Array } {
-  assertWholeRecords('bigwig', buffer.byteLength, BIGWIG_HEADER_BYTES)
-  const dataView = getDataView(buffer)
-  const blockStart = dataView.getInt32(4, true)
-  const itemStep = dataView.getUint32(12, true)
-  const itemSpan = dataView.getUint32(16, true)
-  const blockType = dataView.getUint8(20)
-  const itemCount = dataView.getUint16(22, true)
-  // before the allocations below, so a short block cannot size them
-  assertBigWigBlockFits(buffer.byteLength, blockType, itemCount)
+): BigWigChunk {
+  const { dataView, blockStart, itemStep, itemSpan, blockType, itemCount } =
+    readSectionHeader(buffer)
 
   const starts = new Int32Array(itemCount)
   const ends = new Int32Array(itemCount)
@@ -326,7 +329,7 @@ function parseBigWigBlockAsArrays(
 
   switch (blockType) {
     case 1: {
-      let offset = 24
+      let offset = BIGWIG_HEADER_BYTES
       for (let i = 0; i < itemCount; i++) {
         const start = dataView.getInt32(offset, true)
         const end = dataView.getInt32(offset + 4, true)
@@ -341,7 +344,7 @@ function parseBigWigBlockAsArrays(
       break
     }
     case 2: {
-      let offset = 24
+      let offset = BIGWIG_HEADER_BYTES
       for (let i = 0; i < itemCount; i++) {
         const start = dataView.getInt32(offset, true)
         const end = start + itemSpan
@@ -356,7 +359,7 @@ function parseBigWigBlockAsArrays(
       break
     }
     case 3: {
-      let offset = 24
+      let offset = BIGWIG_HEADER_BYTES
       for (let i = 0; i < itemCount; i++) {
         const start = blockStart + i * itemStep
         const end = start + itemSpan
@@ -385,13 +388,7 @@ function parseBigWigBlockAsArrays(
 function parseSummaryBlockAsArrays(
   b: Uint8Array,
   request: CoordRequest,
-): {
-  starts: Int32Array
-  ends: Int32Array
-  scores: Float32Array
-  minScores: Float32Array
-  maxScores: Float32Array
-} {
+): SummaryChunk {
   const dataView = getDataView(b)
   const maxItems = summaryRecordCount(b)
   const starts = new Int32Array(maxItems)
@@ -440,39 +437,21 @@ function parseSummaryBlockAsArrays(
   return { starts, ends, scores, minScores, maxScores }
 }
 
-interface BigWigChunk {
-  starts: Int32Array
-  ends: Int32Array
-  scores: Float32Array
+function concatColumn<A extends Int32Array | Float32Array>(parts: A[], out: A) {
+  let offset = 0
+  for (const part of parts) {
+    out.set(part, offset)
+    offset += part.length
+  }
+  return out
 }
-interface SummaryChunk extends BigWigChunk {
-  minScores: Float32Array
-  maxScores: Float32Array
-}
 
-type ColumnCtor = Int32ArrayConstructor | Float32ArrayConstructor
-
-const BIGWIG_COLUMNS = {
-  starts: Int32Array,
-  ends: Int32Array,
-  scores: Float32Array,
-} satisfies Record<keyof BigWigChunk, ColumnCtor>
-
-const SUMMARY_COLUMNS = {
-  ...BIGWIG_COLUMNS,
-  minScores: Float32Array,
-  maxScores: Float32Array,
-} satisfies Record<keyof SummaryChunk, ColumnCtor>
-
-// Concatenate each column across every region's chunks into one array per
-// column, in input order, recording where each region's slice ends:
-// regionOffsets has length chunksByRegion.length + 1. A single region's lone
-// chunk comes back uncopied, so its arrays may view a larger block-sized buffer;
-// a multi-region result always gets exact-size buffers.
-function packChunks<T extends BigWigChunk>(
-  columns: Record<keyof T, ColumnCtor>,
-  chunksByRegion: T[][],
-) {
+// Lay out every region's chunks in input order, recording where each region's
+// slice ends: regionOffsets has length chunksByRegion.length + 1. A single
+// region's lone chunk is handed back as `lone`, to be returned uncopied, so its
+// arrays may view a larger block-sized buffer; a multi-region result always
+// gets exact-size buffers.
+function layoutChunks<T extends BigWigChunk>(chunksByRegion: T[][]) {
   const regionOffsets = [0]
   let total = 0
   for (const chunks of chunksByRegion) {
@@ -482,20 +461,53 @@ function packChunks<T extends BigWigChunk>(
     regionOffsets.push(total)
   }
   const all = chunksByRegion.flat()
-  if (chunksByRegion.length === 1 && all.length === 1) {
-    return { packed: all[0]!, regionOffsets }
+  const lone =
+    chunksByRegion.length === 1 && all.length === 1 ? all[0] : undefined
+  return { all, total, lone, regionOffsets }
+}
+
+function concatBigWigColumns(all: BigWigChunk[], total: number) {
+  return {
+    starts: concatColumn(
+      all.map(c => c.starts),
+      new Int32Array(total),
+    ),
+    ends: concatColumn(
+      all.map(c => c.ends),
+      new Int32Array(total),
+    ),
+    scores: concatColumn(
+      all.map(c => c.scores),
+      new Float32Array(total),
+    ),
   }
-  const packed = {} as T
-  for (const key of Object.keys(columns) as (keyof T)[]) {
-    const out = new columns[key](total)
-    let offset = 0
-    for (const chunk of all) {
-      out.set(chunk[key] as Int32Array | Float32Array, offset)
-      offset += chunk.starts.length
-    }
-    packed[key] = out as T[keyof T]
+}
+
+function packBigWigChunks(chunksByRegion: BigWigChunk[][]) {
+  const { all, total, lone, regionOffsets } = layoutChunks(chunksByRegion)
+  return { packed: lone ?? concatBigWigColumns(all, total), regionOffsets }
+}
+
+function packSummaryChunks(chunksByRegion: SummaryChunk[][]) {
+  const { all, total, lone, regionOffsets } = layoutChunks(chunksByRegion)
+  return {
+    packed: lone ?? {
+      ...concatBigWigColumns(all, total),
+      minScores: concatColumn(
+        all.map(c => c.minScores),
+        new Float32Array(total),
+      ),
+      maxScores: concatColumn(
+        all.map(c => c.maxScores),
+        new Float32Array(total),
+      ),
+    },
+    regionOffsets,
   }
-  return { packed, regionOffsets }
+}
+
+function blocksOf(collected: CollectedBlocksMulti) {
+  return [...collected.values()].map(({ block }) => block)
 }
 
 function parseBlock(
@@ -728,8 +740,8 @@ export class BlockView {
     regions: Region[],
     opts: Options = {},
   ): Promise<number> {
-    const { blockByOffset } = await this._collectBlocksMulti(regions, opts)
-    return totalLength(groupBlocks([...blockByOffset.values()]))
+    const collected = await this._collectBlocksMulti(regions, opts)
+    return totalLength(groupBlocks(blocksOf(collected)))
   }
 
   // Collect the R-tree blocks for every region and dedupe them by file offset:
@@ -749,49 +761,46 @@ export class BlockView {
         this._collectBlocks(refName, start, end, opts),
       ),
     )
-    const blockByOffset = new Map<number, Block>()
-    const tagsByOffset = new Map<number, RegionTag[]>()
+    const collected: CollectedBlocksMulti = new Map()
     for (
       let regionIndex = 0;
       regionIndex < collectedPerRegion.length;
       regionIndex++
     ) {
-      const collected = collectedPerRegion[regionIndex]
-      if (collected) {
+      const regionBlocks = collectedPerRegion[regionIndex]
+      if (regionBlocks) {
         const { start, end } = regions[regionIndex]!
-        const request = { chrId: collected.chrId, start, end }
-        for (const block of collected.blocks) {
-          const tags = tagsByOffset.get(block.offset)
-          if (tags) {
-            tags.push({ regionIndex, request })
+        const request = { chrId: regionBlocks.chrId, start, end }
+        for (const block of regionBlocks.blocks) {
+          const entry = collected.get(block.offset)
+          if (entry) {
+            entry.tags.push({ regionIndex, request })
           } else {
-            blockByOffset.set(block.offset, block)
-            tagsByOffset.set(block.offset, [{ regionIndex, request }])
+            collected.set(block.offset, {
+              block,
+              tags: [{ regionIndex, request }],
+            })
           }
         }
       }
     }
-    return { blockByOffset, tagsByOffset }
+    return collected
   }
 
   // Fetch the deduped block union and hand each block's decoded bytes to
   // `visit` once per region that tagged it. Shared by both multi-region
   // readers, which differ only in what they do with the parsed records.
   private async _forEachTaggedBlock(
-    { blockByOffset, tagsByOffset }: CollectedBlocksMulti,
+    collected: CollectedBlocksMulti,
     opts: Options,
     visit: (data: Uint8Array, blockOffset: number, tag: RegionTag) => void,
   ): Promise<void> {
     await this._forEachDecodedBlock(
-      [...blockByOffset.values()],
-      opts.signal,
-      opts.onProgress,
+      blocksOf(collected),
+      opts,
       (data, blockOffset) => {
-        const tags = tagsByOffset.get(blockOffset)
-        if (tags) {
-          for (const tag of tags) {
-            visit(data, blockOffset, tag)
-          }
+        for (const tag of collected.get(blockOffset)?.tags ?? []) {
+          visit(data, blockOffset, tag)
         }
       },
     )
@@ -857,7 +866,7 @@ export class BlockView {
   // treating as the degenerate multi: it is the shape every single-locus
   // consumer sends (a genome browser showing one contig calls this with a
   // one-element array), and routing it through the multi machinery costs it the
-  // fused parse, the per-block chunk allocations, and the packChunks copy for
+  // fused parse, the per-block chunk allocations, and the packing copy for
   // no benefit — there is nothing to dedupe, coalesce or pack across. The
   // single-region reader already returns exactly this shape minus the offsets.
   public async readWigDataAsArraysMulti(
@@ -877,8 +886,7 @@ export class BlockView {
     }
     const collected = await this._collectBlocksMulti(regions, opts)
     if (this.blockType === 'summary') {
-      const { packed, regionOffsets } = packChunks(
-        SUMMARY_COLUMNS,
+      const { packed, regionOffsets } = packSummaryChunks(
         await this._readBlocksAsArraysMulti(
           collected,
           regions.length,
@@ -888,8 +896,7 @@ export class BlockView {
       )
       return { ...packed, regionOffsets, isSummary: true }
     }
-    const { packed, regionOffsets } = packChunks(
-      BIGWIG_COLUMNS,
+    const { packed, regionOffsets } = packBigWigChunks(
       await this._readBlocksAsArraysMulti(
         collected,
         regions.length,
@@ -934,8 +941,7 @@ export class BlockView {
   // as it is visited, so the fraction still only ever grows.
   private async _forEachBlockGroup(
     blocks: Block[],
-    signal: AbortSignal | undefined,
-    onProgress: ProgressCallback | undefined,
+    { signal, onProgress }: Options,
     visit: (
       data: Uint8Array,
       localBlocks: Block[],
@@ -948,6 +954,8 @@ export class BlockView {
       blockGroups,
       READ_CONCURRENCY,
       async blockGroup => {
+        // only the signal: bbi reports progress itself, so a filehandle handed
+        // onProgress would report every read twice
         const data = await this.bbi.read(blockGroup.length, blockGroup.offset, {
           signal,
         })
@@ -973,15 +981,13 @@ export class BlockView {
   // because it fuses decompress+parse in one wasm call.
   private async _forEachDecodedBlock(
     blocks: Block[],
-    signal: AbortSignal | undefined,
-    onProgress: ProgressCallback | undefined,
+    opts: Options,
     visit: (data: Uint8Array, blockOffset: number) => void,
   ): Promise<void> {
     const { uncompressBufSize } = this
     await this._forEachBlockGroup(
       blocks,
-      signal,
-      onProgress,
+      opts,
       async (data, localBlocks, groupOffset) => {
         if (uncompressBufSize > 0) {
           const { data: decompressed, offsets } = await unzipBatch(
@@ -1012,19 +1018,13 @@ export class BlockView {
     opts: Options = {},
   ): Promise<Feature[]> {
     const { blockType } = this
-    const { signal, request, onProgress } = opts
     const allFeatures: Feature[] = []
-    await this._forEachDecodedBlock(
-      blocks,
-      signal,
-      onProgress,
-      (data, blockOffset) => {
-        const features = parseBlock(blockType, data, blockOffset, request)
-        for (const f of features) {
-          allFeatures.push(f)
-        }
-      },
-    )
+    await this._forEachDecodedBlock(blocks, opts, (data, blockOffset) => {
+      const features = parseBlock(blockType, data, blockOffset, opts.request)
+      for (const f of features) {
+        allFeatures.push(f)
+      }
+    })
     return allFeatures
   }
 
@@ -1035,10 +1035,9 @@ export class BlockView {
   // which the bigwig/summary callers supply.
   private async _readBlocksAsArrays<T extends BigWigChunk>(
     blocks: Block[],
-    signal: AbortSignal | undefined,
+    opts: Options,
     parseGroup: (data: Uint8Array, localBlocks: Block[]) => Promise<T>,
     parseSingleBlock: (blockData: Uint8Array) => T,
-    onProgress?: ProgressCallback,
   ): Promise<T[]> {
     const { uncompressBufSize } = this
     const chunks: T[] = []
@@ -1047,24 +1046,19 @@ export class BlockView {
         chunks.push(chunk)
       }
     }
-    await this._forEachBlockGroup(
-      blocks,
-      signal,
-      onProgress,
-      async (data, localBlocks) => {
-        if (uncompressBufSize > 0) {
-          keepNonEmpty(await parseGroup(data, localBlocks))
-        } else {
-          for (const block of localBlocks) {
-            keepNonEmpty(
-              parseSingleBlock(
-                data.subarray(block.offset, block.offset + block.length),
-              ),
-            )
-          }
+    await this._forEachBlockGroup(blocks, opts, async (data, localBlocks) => {
+      if (uncompressBufSize > 0) {
+        keepNonEmpty(await parseGroup(data, localBlocks))
+      } else {
+        for (const block of localBlocks) {
+          keepNonEmpty(
+            parseSingleBlock(
+              data.subarray(block.offset, block.offset + block.length),
+            ),
+          )
         }
-      },
-    )
+      }
+    })
     return chunks
   }
 
@@ -1075,7 +1069,7 @@ export class BlockView {
   ): Promise<BigWigFeatureArrays> {
     const chunks = await this._readBlocksAsArrays(
       blocks,
-      opts.signal,
+      opts,
       (data, localBlocks) =>
         decompressAndParseBigWigBlocks(
           data,
@@ -1085,9 +1079,8 @@ export class BlockView {
           request.end,
         ),
       blockData => parseBigWigBlockAsArrays(blockData, request),
-      opts.onProgress,
     )
-    return { ...packChunks(BIGWIG_COLUMNS, [chunks]).packed, isSummary: false }
+    return { ...packBigWigChunks([chunks]).packed, isSummary: false }
   }
 
   private async _readSummaryFeaturesAsArrays(
@@ -1097,7 +1090,7 @@ export class BlockView {
   ): Promise<SummaryFeatureArrays> {
     const chunks = await this._readBlocksAsArrays(
       blocks,
-      opts.signal,
+      opts,
       (data, localBlocks) =>
         decompressAndParseSummaryBlocks(
           data,
@@ -1108,8 +1101,7 @@ export class BlockView {
           request.end,
         ),
       blockData => parseSummaryBlockAsArrays(blockData, request),
-      opts.onProgress,
     )
-    return { ...packChunks(SUMMARY_COLUMNS, [chunks]).packed, isSummary: true }
+    return { ...packSummaryChunks([chunks]).packed, isSummary: true }
   }
 }
