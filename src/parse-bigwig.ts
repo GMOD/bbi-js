@@ -7,8 +7,8 @@ import type { BigWigFeatureArrays, RequestOptions2 } from './types.ts'
  * no `scale` or `basesPerSpan`.
  *
  * @param bigwig - a `BigWig` instance
- * @param opts - optional `signal` for abort and `onProgress`, which runs from
- *   zero to total once per chromosome
+ * @param opts - optional `signal` for abort and `onProgress`, which runs once
+ *   from zero to the total bytes across every chromosome
  * @returns `Promise<BigWigFeatureArrays[]>` — one entry per chromosome that
  *   has data, in chromosome order
  */
@@ -18,12 +18,32 @@ export async function parseBigWig(
 ): Promise<BigWigFeatureArrays[]> {
   const { signal, onProgress } = opts
   const header = await bigwig.getHeader({ signal })
+  const refs = Object.values(header.refsByNumber)
+  // Sizing every chromosome reads only the R-tree index, whose nodes the reads
+  // below then find cached, so it costs no data-block download
+  const sizes = onProgress
+    ? await Promise.all(
+        refs.map(ref =>
+          bigwig.getRegionByteSize(ref.name, 0, ref.length, { signal }),
+        ),
+      )
+    : []
+  const total = sizes.reduce((a, b) => a + b, 0)
+  onProgress?.(0, total)
+
   const results: BigWigFeatureArrays[] = []
-  for (const ref of Object.values(header.refsByNumber)) {
+  let done = 0
+  for (const [i, ref] of refs.entries()) {
+    const before = done
     const r = await bigwig.getFeaturesAsArrays(ref.name, 0, ref.length, {
       signal,
-      onProgress,
+      onProgress: onProgress
+        ? downloaded => {
+            onProgress(before + downloaded, total)
+          }
+        : undefined,
     })
+    done += sizes[i] ?? 0
     if (!r.isSummary && r.starts.length > 0) {
       results.push(r)
     }

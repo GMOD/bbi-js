@@ -1,7 +1,7 @@
 import { LocalFile } from 'generic-filehandle2'
 import { expect, test } from 'vitest'
 
-import { BigBed, BigWig } from '../src/index.ts'
+import { BigBed, BigWig, parseBigWig } from '../src/index.ts'
 import { FilehandleDouble } from './filehandle-double.ts'
 
 import type { FilehandleOptions } from 'generic-filehandle2'
@@ -138,5 +138,27 @@ test('BigBed getFeatures never hands onProgress to the filehandle', async () => 
   expect(filehandle.seen.length).toBeGreaterThan(0)
   for (const opts of filehandle.seen) {
     expect(opts).not.toHaveProperty('onProgress')
+  }
+})
+
+test('parseBigWig reports one cumulative run across every chromosome', async () => {
+  const bw = new BigWig({ path: 'test/data/cDC.bw' })
+  const header = await bw.getHeader()
+  const sizes = await Promise.all(
+    Object.values(header.refsByNumber).map(ref =>
+      bw.getRegionByteSize(ref.name, 0, ref.length),
+    ),
+  )
+  const expectedTotal = sizes.reduce((a, b) => a + b, 0)
+  expect(sizes.filter(size => size > 0).length).toBeGreaterThan(1)
+
+  const { calls, onProgress } = recorder()
+  await parseBigWig(bw, { onProgress })
+
+  expect(calls[0]).toEqual([0, expectedTotal])
+  expect(calls.at(-1)).toEqual([expectedTotal, expectedTotal])
+  for (let i = 1; i < calls.length; i++) {
+    expect(calls[i]![1]).toBe(expectedTotal)
+    expect(calls[i]![0]).toBeGreaterThanOrEqual(calls[i - 1]![0])
   }
 })

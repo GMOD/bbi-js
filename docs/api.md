@@ -349,7 +349,7 @@ A raw feature, and the same feature parsed:
 Reads all features from every chromosome at base resolution, skipping
 chromosomes with no data. Returns `Promise<BigWigFeatureArrays[]>`, one entry
 per chromosome with data. `opts` takes only `signal` and `onProgress`; progress
-runs from zero to total once per chromosome.
+runs once from zero to the total across every chromosome.
 
 ```typescript
 import { BigWig, parseBigWig } from '@gmod/bbi'
