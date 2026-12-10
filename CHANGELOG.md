@@ -1,3 +1,36 @@
+## [12.3.0](https://github.com/GMOD/bbi-js/compare/v12.2.0...v12.3.0) (2026-12-10)
+
+### Bug Fixes
+
+- Open files without a total summary; parseBigWig ignores scale ([1cecbdb](https://github.com/GMOD/bbi-js/commit/1cecbdbfebeb8aa783a7ba0c18cf5d26c324cc5b))
+- Size parseBigWig's progress one chromosome at a time ([389e7b9](https://github.com/GMOD/bbi-js/commit/389e7b9754e8f1687007b5715e873d87c3927105))
+
+### Chores
+
+- Pin the runner image for the wasm build ([5cb2773](https://github.com/GMOD/bbi-js/commit/5cb2773ae8dd2f4f23c25e4a375e7c0ceb8f7bf6))
+- Drop persisted checkout credentials and the publish job's cache ([fb0544a](https://github.com/GMOD/bbi-js/commit/fb0544a9f53d7fe3e5fad28496775d4a30d2b568))
+- Drop unreferenced profiling scripts ([1fb70c0](https://github.com/GMOD/bbi-js/commit/1fb70c04e61b1b5624ab15cf53b9b75c6622e4c6))
+
+### Documentation
+
+- Drop CONTRIBUTING from the README docs list ([b723f53](https://github.com/GMOD/bbi-js/commit/b723f533df6a1f193cd4a1abec96d6f50afd792d))
+- Trusted publishing adds provenance without a --provenance flag ([0e3c277](https://github.com/GMOD/bbi-js/commit/0e3c277c678e9c352a94c9c86010424fbe5008bf))
+- Point wasm.md at optimizations.md for batching and the fused parse ([859081e](https://github.com/GMOD/bbi-js/commit/859081eaf9a11419d06131b454e08a1b6a503b55))
+- Wasm.md no longer covers batching ([b3f185f](https://github.com/GMOD/bbi-js/commit/b3f185fda3cd1542f2f79b4ddb296513cf05dd96))
+
+### Features
+
+- ParseBigWig reports one cumulative progress run ([6dfff10](https://github.com/GMOD/bbi-js/commit/6dfff10497f3dc1e991570e30cb9214fedbee16c))
+
+### Other Changes
+
+- Bump deps, drop unused dev deps and stale ignores ([7469981](https://github.com/GMOD/bbi-js/commit/7469981843a44869bbf1c547afa8369678215fb7))
+
+### Refactoring
+
+- Drop the packChunks typecasts and thread opts through block reads ([eeb2ea9](https://github.com/GMOD/bbi-js/commit/eeb2ea9835d31e972202ce8ddcf19aedc9cc868c))
+- Drop the remaining typecasts in tests and unzip.ts ([4a9e50f](https://github.com/GMOD/bbi-js/commit/4a9e50fbaa2e127e4da933c35536952a8e66af47))
+
 ## [12.2.0](https://github.com/GMOD/bbi-js/compare/v12.1.0...v12.2.0) (2026-10-31)
 
 ### Features
