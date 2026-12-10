@@ -8,7 +8,6 @@ esm
 crate/target
 crate/build/
 crate/pkg/
-esm_*/
 *.cpuprofile
 .claude/settings.local.json
 .claude/worktrees/
