@@ -218,12 +218,14 @@ export class BigBed extends BBI {
    *   chromosome they lie on, and `field`, the extra-index column that matched
    */
   public async searchExtraIndex(name: string, opts: RequestOptions = {}) {
-    const blocks = await this.searchExtraIndexBlocks(name, opts)
+    // only the signal reaches the filehandle, whatever else a JS caller passes
+    const { signal } = opts
+    const blocks = await this.searchExtraIndexBlocks(name, { signal })
     if (blocks.length === 0) {
       return []
     }
-    const { refsByNumber } = await this.getHeader(opts)
-    const view = await this.getUnzoomedView(opts)
+    const { refsByNumber } = await this.getHeader({ signal })
+    const view = await this.getUnzoomedView({ signal })
     // Many index entries for the same name point at the same data block (several
     // records packed into one block), so dedupe by offset+field to read and parse
     // each block once instead of once per entry. Blocks are then handed to
@@ -241,7 +243,9 @@ export class BigBed extends BBI {
     }
     const results = await Promise.all(
       [...blocksByField].map(async ([field, byOffset]) => {
-        const features = await view.readFeatures([...byOffset.values()], opts)
+        const features = await view.readFeatures([...byOffset.values()], {
+          signal,
+        })
         return features.map(f => ({
           ...f,
           field,

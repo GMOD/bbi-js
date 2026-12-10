@@ -14,20 +14,22 @@ import type { BigWigFeatureArrays, RequestOptions2 } from './types.ts'
  */
 export async function parseBigWig(
   bigwig: BigWig,
-  opts: Pick<RequestOptions2, 'signal' | 'onProgress'> = {},
+  opts?: Pick<RequestOptions2, 'signal' | 'onProgress'>,
 ): Promise<BigWigFeatureArrays[]> {
-  const { signal, onProgress } = opts
+  const { signal, onProgress } = opts ?? {}
   const header = await bigwig.getHeader({ signal })
   const refs = Object.values(header.refsByNumber)
-  // Sizing every chromosome reads only the R-tree index, whose nodes the reads
-  // below then find cached, so it costs no data-block download
-  const sizes = onProgress
-    ? await Promise.all(
-        refs.map(ref =>
-          bigwig.getRegionByteSize(ref.name, 0, ref.length, { signal }),
-        ),
+  // Sized one chromosome at a time, as the reads below go, so a file with
+  // thousands of scaffolds sends no burst of index reads; the reads below then
+  // find those index nodes cached unless the index outgrows the node cache
+  const sizes: number[] = []
+  if (onProgress) {
+    for (const ref of refs) {
+      sizes.push(
+        await bigwig.getRegionByteSize(ref.name, 0, ref.length, { signal }),
       )
-    : []
+    }
+  }
   const total = sizes.reduce((a, b) => a + b, 0)
   onProgress?.(0, total)
 

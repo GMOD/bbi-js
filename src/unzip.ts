@@ -6,6 +6,12 @@ import {
 
 import type { Block } from './util.ts'
 
+// the wasm bundle is untyped JS, so without this offsets would infer as any[]
+export interface UnzipBatchResult {
+  data: Uint8Array
+  offsets: number[]
+}
+
 function blocksToTypedArrays(blocks: Block[]) {
   const inputOffsets = new Uint32Array(blocks.length)
   const inputLengths = new Uint32Array(blocks.length)
@@ -21,7 +27,7 @@ export function unzipBatch(
   data: Uint8Array,
   blocks: Block[],
   maxOutputSize: number,
-) {
+): Promise<UnzipBatchResult> {
   const { inputOffsets, inputLengths } = blocksToTypedArrays(blocks)
   return inflateRawBatch(data, inputOffsets, inputLengths, maxOutputSize)
 }
