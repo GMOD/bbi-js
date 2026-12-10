@@ -325,7 +325,7 @@ concurrent reads.
 
 - [concurrency.md](concurrency.md) — how many range requests a query makes, and
   what overlapping them is worth over a simulated network link
-- [wasm.md](wasm.md) — the decompressor, the batching, and the
+- [wasm.md](wasm.md) — the decompressor, how it is built and packaged, and the
   `DecompressionStream` comparison
 - [parser-selection.md](parser-selection.md) — which of the four parsers a call
   reaches, and how they are held to agreement
