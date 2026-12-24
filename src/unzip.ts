@@ -23,6 +23,19 @@ function blocksToTypedArrays(blocks: Block[]) {
   return { inputOffsets, inputLengths }
 }
 
+// The wasm parsers take a query's edges as i32, where Infinity becomes 0 and
+// anything past 2^31 wraps. Records start and end on whole bases, so rounding
+// `start` down and `end` up leaves every record's overlap test unchanged. A
+// query wholly past 2^31 is left to wrap: the records' coordinates wrap with it.
+function toInt32Edges(reqStart: number, reqEnd: number) {
+  const start = Math.max(Math.floor(reqStart), 0)
+  const limit = start < 2 ** 31 ? 2 ** 31 - 1 : 2 ** 32 - 1
+  return [
+    Math.min(start, limit),
+    Math.min(Math.max(Math.ceil(reqEnd), 0), limit),
+  ] as const
+}
+
 export function unzipBatch(
   data: Uint8Array,
   blocks: Block[],
@@ -45,8 +58,7 @@ export function decompressAndParseBigWigBlocks(
     inputOffsets,
     inputLengths,
     maxOutputSize,
-    reqStart,
-    reqEnd,
+    ...toInt32Edges(reqStart, reqEnd),
   )
 }
 
@@ -65,7 +77,6 @@ export function decompressAndParseSummaryBlocks(
     inputLengths,
     maxOutputSize,
     reqChrId,
-    reqStart,
-    reqEnd,
+    ...toInt32Edges(reqStart, reqEnd),
   )
 }

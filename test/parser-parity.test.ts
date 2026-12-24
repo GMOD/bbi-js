@@ -187,3 +187,23 @@ test.each(FILES)('%s: the object and typed-array parsers agree', async file => {
   expect(compared).toBeGreaterThan(0)
   expect(boundaries).toBeGreaterThan(0)
 })
+
+// wasm takes the query's edges as i32, where Infinity becomes 0, 2^32 wraps to
+// 0, 3e9 goes negative and a fraction truncates
+test.each([
+  [0, Infinity],
+  [-Infinity, Infinity],
+  [0, 3_000_000_000],
+  [0, 2 ** 32],
+  [0, Number.MAX_SAFE_INTEGER],
+  [2 ** 32, 2 ** 33],
+  [100.5, 200.5],
+])('the parsers agree on a query of [%d, %d)', async (start, end) => {
+  const bw = new BigWig({ path: 'test/data/volvox.bw' })
+  for (const basesPerSpan of [1, 100]) {
+    const opts = { basesPerSpan }
+    expect(
+      fromArrays(await bw.getFeaturesAsArrays('ctgA', start, end, opts)),
+    ).toEqual(fromFeatures(await bw.getFeatures('ctgA', start, end, opts)))
+  }
+})
