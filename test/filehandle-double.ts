@@ -47,3 +47,15 @@ export abstract class FilehandleDouble implements GenericFilehandle {
     return Promise.resolve()
   }
 }
+
+/** Serves reads out of memory, for a synthesized or patched file. */
+export class BufferFilehandle extends FilehandleDouble {
+  private buf: Uint8Array<ArrayBuffer>
+  constructor(buf: Uint8Array<ArrayBuffer>) {
+    super()
+    this.buf = buf
+  }
+  read(length: number, position: number) {
+    return Promise.resolve(this.buf.slice(position, position + length))
+  }
+}

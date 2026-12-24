@@ -3,18 +3,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 
 import { BigWig } from '../src/index.ts'
-import { FilehandleDouble } from './filehandle-double.ts'
-
-class BufferFilehandle extends FilehandleDouble {
-  private buf: Uint8Array<ArrayBuffer>
-  constructor(buf: Uint8Array<ArrayBuffer>) {
-    super()
-    this.buf = buf
-  }
-  read(length: number, position: number) {
-    return Promise.resolve(this.buf.subarray(position, position + length))
-  }
-}
+import { BufferFilehandle } from './filehandle-double.ts'
 
 test('rejects on bad magic number', async () => {
   const buf = new Uint8Array(2048)

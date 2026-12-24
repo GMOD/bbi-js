@@ -365,8 +365,10 @@ export abstract class BBI {
 
   private async _getView(opts?: RequestOptions2) {
     const { basesPerSpan, scale } = opts ?? {}
-    const viewScale = basesPerSpan ? 1 / basesPerSpan : (scale ?? 1)
-    return this.getView(viewScale, opts)
+    const viewScale = basesPerSpan ? 1 / basesPerSpan : scale
+    return viewScale === undefined
+      ? this.getUnzoomedView(opts)
+      : this.getView(viewScale, opts)
   }
 
   /**
