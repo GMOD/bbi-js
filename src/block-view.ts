@@ -226,8 +226,8 @@ function parseBigBedBlock(
   while (currOffset < data.byteLength) {
     const recordStart = currOffset
     const chromId = dataView.getUint32(currOffset, true)
-    const start = dataView.getInt32(currOffset + 4, true)
-    const end = dataView.getInt32(currOffset + 8, true)
+    const start = dataView.getUint32(currOffset + 4, true)
+    const end = dataView.getUint32(currOffset + 8, true)
     currOffset += 12
     // Scanning for the record terminator is unavoidable (it's how the next
     // record is found) but decoding the bytes between it is not, so `rest` is
@@ -271,9 +271,9 @@ function parseBigWigBlock(buffer: Uint8Array, req?: CoordRequest) {
   switch (blockType) {
     case 1: {
       for (let i = 0; i < itemCount; i++) {
-        const start = dataView.getInt32(offset, true)
+        const start = dataView.getUint32(offset, true)
         offset += 4
-        const end = dataView.getInt32(offset, true)
+        const end = dataView.getUint32(offset, true)
         offset += 4
         const score = dataView.getFloat32(offset, true)
         offset += 4
@@ -285,7 +285,7 @@ function parseBigWigBlock(buffer: Uint8Array, req?: CoordRequest) {
     }
     case 2: {
       for (let i = 0; i < itemCount; i++) {
-        const start = dataView.getInt32(offset, true)
+        const start = dataView.getUint32(offset, true)
         offset += 4
         const score = dataView.getFloat32(offset, true)
         offset += 4
@@ -300,7 +300,7 @@ function parseBigWigBlock(buffer: Uint8Array, req?: CoordRequest) {
       for (let i = 0; i < itemCount; i++) {
         const score = dataView.getFloat32(offset, true)
         offset += 4
-        const start = blockStart + i * itemStep
+        const start = (blockStart >>> 0) + i * itemStep
         const end = start + itemSpan
         if (!req || coordFilter(start, end, req.start, req.end)) {
           items.push({ score, start, end })
