@@ -1,3 +1,19 @@
+## [12.3.1](https://github.com/GMOD/bbi-js/compare/v12.3.0...v12.3.1) (2026-12-26)
+
+### Bug Fixes
+
+- A typed-array query with an end past 2^31 no longer reads as empty ([baeab27](https://github.com/GMOD/bbi-js/commit/baeab270e86119e15c5d17013071fc19be867f55))
+- A query without a scale always reads base resolution ([53f978c](https://github.com/GMOD/bbi-js/commit/53f978c0cc6d36c89b887ac8d428e3efc8e27455))
+- GetFeatures reads BigWig and BigBed coordinates past 2^31 ([4c93123](https://github.com/GMOD/bbi-js/commit/4c9312343c2071c0b99759741b73a26a8ff38d3e))
+
+### Documentation
+
+- Npm trust needs --allow-publish and npm 11.15 ([2e60201](https://github.com/GMOD/bbi-js/commit/2e60201c71f86dbd9314d808f7effc5d25d98904))
+
+### Refactoring
+
+- Clamp only an Infinity end for the wasm parsers ([07db981](https://github.com/GMOD/bbi-js/commit/07db981c7f9e62fa6d5161906dc0b6da1da780e8))
+
 ## [12.3.0](https://github.com/GMOD/bbi-js/compare/v12.2.0...v12.3.0) (2026-12-10)
 
 ### Bug Fixes
