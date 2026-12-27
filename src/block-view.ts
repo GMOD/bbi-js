@@ -158,7 +158,7 @@ function readSectionHeader(buffer: Uint8Array) {
   }
   return {
     dataView,
-    blockStart: dataView.getInt32(4, true),
+    blockStart: dataView.getUint32(4, true),
     itemStep: dataView.getUint32(12, true),
     itemSpan: dataView.getUint32(16, true),
     blockType,
@@ -300,7 +300,7 @@ function parseBigWigBlock(buffer: Uint8Array, req?: CoordRequest) {
       for (let i = 0; i < itemCount; i++) {
         const score = dataView.getFloat32(offset, true)
         offset += 4
-        const start = (blockStart >>> 0) + i * itemStep
+        const start = blockStart + i * itemStep
         const end = start + itemSpan
         if (!req || coordFilter(start, end, req.start, req.end)) {
           items.push({ score, start, end })
@@ -331,8 +331,8 @@ function parseBigWigBlockAsArrays(
     case 1: {
       let offset = BIGWIG_HEADER_BYTES
       for (let i = 0; i < itemCount; i++) {
-        const start = dataView.getInt32(offset, true)
-        const end = dataView.getInt32(offset + 4, true)
+        const start = dataView.getUint32(offset, true)
+        const end = dataView.getUint32(offset + 4, true)
         if (start < reqEnd && end > reqStart) {
           starts[idx] = start
           ends[idx] = end
@@ -346,7 +346,7 @@ function parseBigWigBlockAsArrays(
     case 2: {
       let offset = BIGWIG_HEADER_BYTES
       for (let i = 0; i < itemCount; i++) {
-        const start = dataView.getInt32(offset, true)
+        const start = dataView.getUint32(offset, true)
         const end = start + itemSpan
         if (start < reqEnd && end > reqStart) {
           starts[idx] = start

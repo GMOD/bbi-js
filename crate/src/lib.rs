@@ -72,10 +72,6 @@ pub fn inflate_raw_batch(
 
 // BigWig block parsing functions
 
-fn read_i32_le(data: &[u8], offset: usize) -> i32 {
-    i32::from_le_bytes([data[offset], data[offset + 1], data[offset + 2], data[offset + 3]])
-}
-
 fn read_u32_le(data: &[u8], offset: usize) -> u32 {
     u32::from_le_bytes([data[offset], data[offset + 1], data[offset + 2], data[offset + 3]])
 }
@@ -85,15 +81,15 @@ fn read_u16_le(data: &[u8], offset: usize) -> u16 {
 }
 
 /// Decompress one or more zlib-compressed BigWig blocks and parse them into
-/// packed typed arrays: [count: u32][starts: i32*count][ends: i32*count][scores: f32*count]
+/// packed typed arrays: [count: u32][starts: u32*count][ends: u32*count][scores: f32*count]
 #[wasm_bindgen]
 pub fn decompress_and_parse_bigwig(
     inputs: &[u8],
     input_offsets: &[u32],
     input_lengths: &[u32],
     max_block_size: u32,
-    req_start: i32,
-    req_end: i32,
+    req_start: u32,
+    req_end: u32,
 ) -> Result<Box<[u8]>, JsError> {
     let mut decompressor = Decompressor::new();
     let num_blocks = input_offsets.len();
@@ -103,8 +99,8 @@ pub fn decompress_and_parse_bigwig(
 
     // Estimate output: assume ~1000 features per block average
     let estimated_features = num_blocks * 1000;
-    let mut starts: Vec<i32> = Vec::with_capacity(estimated_features);
-    let mut ends: Vec<i32> = Vec::with_capacity(estimated_features);
+    let mut starts: Vec<u32> = Vec::with_capacity(estimated_features);
+    let mut ends: Vec<u32> = Vec::with_capacity(estimated_features);
     let mut scores: Vec<f32> = Vec::with_capacity(estimated_features);
 
     for i in 0..num_blocks {
@@ -147,17 +143,17 @@ fn assert_whole_records(kind: &str, have: usize, need: usize) -> Result<(), JsEr
 
 fn parse_bigwig_block_into(
     data: &[u8],
-    req_start: i32,
-    req_end: i32,
-    starts: &mut Vec<i32>,
-    ends: &mut Vec<i32>,
+    req_start: u32,
+    req_end: u32,
+    starts: &mut Vec<u32>,
+    ends: &mut Vec<u32>,
     scores: &mut Vec<f32>,
 ) -> Result<(), JsError> {
     assert_whole_records("bigwig", data.len(), 24)?;
 
-    let block_start = read_i32_le(data, 4);
-    let item_step = read_u32_le(data, 12) as i32;
-    let item_span = read_u32_le(data, 16) as i32;
+    let block_start = read_u32_le(data, 4);
+    let item_step = read_u32_le(data, 12);
+    let item_span = read_u32_le(data, 16);
     let block_type = data[20];
     let item_count = read_u16_le(data, 22) as usize;
 
@@ -175,10 +171,10 @@ fn parse_bigwig_block_into(
 
     match block_type {
         1 => {
-            // bedGraph: start(i32), end(i32), score(f32) per item — 12 bytes
+            // bedGraph: start(u32), end(u32), score(f32) per item — 12 bytes
             for rec in body.chunks_exact(12).take(item_count) {
-                let start = i32::from_le_bytes(rec[0..4].try_into().unwrap());
-                let end = i32::from_le_bytes(rec[4..8].try_into().unwrap());
+                let start = u32::from_le_bytes(rec[0..4].try_into().unwrap());
+                let end = u32::from_le_bytes(rec[4..8].try_into().unwrap());
                 if start < req_end && end > req_start {
                     let score = f32::from_le_bytes(rec[8..12].try_into().unwrap());
                     starts.push(start);
@@ -188,9 +184,9 @@ fn parse_bigwig_block_into(
             }
         }
         2 => {
-            // varstep: start(i32), score(f32) per item — 8 bytes; end = start + span
+            // varstep: start(u32), score(f32) per item — 8 bytes; end = start + span
             for rec in body.chunks_exact(8).take(item_count) {
-                let start = i32::from_le_bytes(rec[0..4].try_into().unwrap());
+                let start = u32::from_le_bytes(rec[0..4].try_into().unwrap());
                 let end = start + item_span;
                 if start < req_end && end > req_start {
                     let score = f32::from_le_bytes(rec[4..8].try_into().unwrap());
@@ -203,7 +199,7 @@ fn parse_bigwig_block_into(
         3 => {
             // fixedstep: score(f32) per item — 4 bytes; start/end derived from index
             for (i, rec) in body.chunks_exact(4).take(item_count).enumerate() {
-                let start = block_start + (i as i32) * item_step;
+                let start = block_start + (i as u32) * item_step;
                 let end = start + item_span;
                 if start < req_end && end > req_start {
                     let score = f32::from_le_bytes(rec[0..4].try_into().unwrap());
@@ -226,8 +222,8 @@ pub fn decompress_and_parse_summary(
     input_lengths: &[u32],
     max_block_size: u32,
     req_chr_id: u32,
-    req_start: i32,
-    req_end: i32,
+    req_start: u32,
+    req_end: u32,
 ) -> Result<Box<[u8]>, JsError> {
     let mut decompressor = Decompressor::new();
     let num_blocks = input_offsets.len();
@@ -236,8 +232,8 @@ pub fn decompress_and_parse_summary(
     let mut temp_buf = vec![0u8; max_out];
 
     let estimated_features = num_blocks * 100;
-    let mut starts: Vec<i32> = Vec::with_capacity(estimated_features);
-    let mut ends: Vec<i32> = Vec::with_capacity(estimated_features);
+    let mut starts: Vec<u32> = Vec::with_capacity(estimated_features);
+    let mut ends: Vec<u32> = Vec::with_capacity(estimated_features);
     let mut scores: Vec<f32> = Vec::with_capacity(estimated_features);
     let mut min_scores: Vec<f32> = Vec::with_capacity(estimated_features);
     let mut max_scores: Vec<f32> = Vec::with_capacity(estimated_features);
@@ -256,8 +252,8 @@ pub fn decompress_and_parse_summary(
         }
         for rec in data.chunks_exact(32) {
             let chrom_id = u32::from_le_bytes(rec[0..4].try_into().unwrap());
-            let feat_start = u32::from_le_bytes(rec[4..8].try_into().unwrap()) as i32;
-            let feat_end = u32::from_le_bytes(rec[8..12].try_into().unwrap()) as i32;
+            let feat_start = u32::from_le_bytes(rec[4..8].try_into().unwrap());
+            let feat_end = u32::from_le_bytes(rec[8..12].try_into().unwrap());
             if chrom_id == req_chr_id && feat_start < req_end && feat_end > req_start {
                 let valid_cnt = u32::from_le_bytes(rec[12..16].try_into().unwrap());
                 let min_score = f32::from_le_bytes(rec[16..20].try_into().unwrap());

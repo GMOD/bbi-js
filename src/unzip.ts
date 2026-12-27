@@ -23,9 +23,10 @@ function blocksToTypedArrays(blocks: Block[]) {
   return { inputOffsets, inputLengths }
 }
 
-// The wasm parsers take the end as i32, where Infinity becomes 0
-function toInt32End(end: number) {
-  return end === Infinity ? 2 ** 31 - 1 : Math.ceil(end)
+// The wasm parsers take a query's edges as u32, where a negative start wraps
+// and Infinity becomes 0
+function toUint32Edges(start: number, end: number) {
+  return [Math.max(start, 0), Math.min(Math.ceil(end), 2 ** 32 - 1)] as const
 }
 
 export function unzipBatch(
@@ -50,8 +51,7 @@ export function decompressAndParseBigWigBlocks(
     inputOffsets,
     inputLengths,
     maxOutputSize,
-    reqStart,
-    toInt32End(reqEnd),
+    ...toUint32Edges(reqStart, reqEnd),
   )
 }
 
@@ -70,7 +70,6 @@ export function decompressAndParseSummaryBlocks(
     inputLengths,
     maxOutputSize,
     reqChrId,
-    reqStart,
-    toInt32End(reqEnd),
+    ...toUint32Edges(reqStart, reqEnd),
   )
 }

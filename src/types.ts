@@ -129,7 +129,11 @@ export interface RequestOptions2 extends RequestOptions {
   onProgress?: ProgressCallback
 }
 
-/** Typed-array result for base-resolution BigWig features (`isSummary: false`). */
+/**
+ * Typed-array result for base-resolution BigWig features (`isSummary: false`).
+ * A position past 2^31 wraps negative in `starts` and `ends`; `>>> 0` reads it
+ * back.
+ */
 export interface BigWigFeatureArrays {
   starts: Int32Array
   ends: Int32Array
@@ -137,7 +141,10 @@ export interface BigWigFeatureArrays {
   isSummary: false
 }
 
-/** Typed-array result for zoom/summary BigWig features (`isSummary: true`). */
+/**
+ * Typed-array result for zoom/summary BigWig features (`isSummary: true`).
+ * `starts` and `ends` wrap as {@link BigWigFeatureArrays}' do.
+ */
 export interface SummaryFeatureArrays {
   starts: Int32Array
   ends: Int32Array

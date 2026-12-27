@@ -101,12 +101,12 @@ export class ArrayFeatureView {
 
   /** @internal */
   start(i: number): number {
-    return this.starts[i]!
+    return this.starts[i]! >>> 0
   }
 
   /** @internal */
   end(i: number): number {
-    return this.ends[i]!
+    return this.ends[i]! >>> 0
   }
 
   /** @internal */
@@ -126,7 +126,7 @@ export class ArrayFeatureView {
 
   /** @internal */
   id(i: number) {
-    return `${this.source}:${this.refName}:${this.starts[i]}-${this.ends[i]}`
+    return `${this.source}:${this.refName}:${this.start(i)}-${this.end(i)}`
   }
 
   /** @internal */
@@ -147,9 +147,9 @@ export class ArrayFeatureView {
   get(i: number, key: string) {
     switch (key) {
       case 'start':
-        return this.starts[i]
+        return this.start(i)
       case 'end':
-        return this.ends[i]
+        return this.end(i)
       case 'score':
         return this.scores[i]
       case 'refName':
