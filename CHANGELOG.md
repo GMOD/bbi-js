@@ -1,3 +1,9 @@
+## [12.4.0](https://github.com/GMOD/bbi-js/compare/v12.3.1...v12.4.0) (2026-12-27)
+
+### Bug Fixes
+
+- A BigWig window that crosses 2^31 returns its features as typed arrays ([27b6ead](https://github.com/GMOD/bbi-js/commit/27b6eadef045e73b2a4b14afde0fa6ce35076969))
+
 ## [12.3.1](https://github.com/GMOD/bbi-js/compare/v12.3.0...v12.3.1) (2026-12-26)
 
 ### Bug Fixes
