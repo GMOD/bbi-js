@@ -20,6 +20,13 @@ RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo" \
 wasm-bindgen --target bundler --out-dir pkg target/wasm32-unknown-unknown/release/inflate_wasm.wasm
 rm -f pkg/inflate_wasm_bg.wasm.d.ts
 
+# src/wrapper.ts instantiates the wasm itself, so it imports the glue in
+# inflate_wasm_bg.js, which ships untyped, rather than the inflate_wasm.js entry.
+{
+  cat pkg/inflate_wasm.d.ts
+  echo 'export function __wbg_set_wasm(exports: WebAssembly.Exports): void;'
+} >pkg/inflate_wasm_bg.d.ts
+
 # wasm-bindgen emits `getStringFromWasm0` as a TextDecoder.decode over a
 # subarray of WebAssembly.Memory. That buffer is a RESIZABLE ArrayBuffer, and
 # TextDecoder.decode rejects views over resizable buffers in browsers, so every
@@ -33,7 +40,7 @@ rm -f pkg/inflate_wasm_bg.wasm.d.ts
 # Idempotent, and fails loudly if the upstream shape changes.
 # Rationale in full: bgzf-filehandle agent-docs/adr/0002.
 glue=pkg/inflate_wasm_bg.js
-decode='return cachedTextDecoder.decode(getUint8ArrayMemory0().subarray(ptr, ptr + len));'
+decode='return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));'
 if grep -qF "$decode" "$glue"; then
   perl -pi -e 's/\Qsubarray(ptr, ptr + len)\E\);$/subarray(ptr, ptr + len).slice());/' "$glue"
   grep -qF '.slice());' "$glue" || { echo "string-decode patch did not apply to $glue" >&2; exit 1; }

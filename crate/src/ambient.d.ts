@@ -6,10 +6,3 @@ declare module '*.wasm' {
   const url: string
   export default url
 }
-
-// inflate_wasm_bg.js is wasm-bindgen's internal glue and ships without a
-// .d.ts. We only need __wbg_set_wasm from it to wire up wasm exports after
-// our custom fetch+instantiate; public-API calls go through inflate_wasm.js.
-declare module '*/inflate_wasm_bg.js' {
-  export function __wbg_set_wasm(exports: WebAssembly.Exports): void
-}
