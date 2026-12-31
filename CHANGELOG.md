@@ -1,3 +1,14 @@
+## [12.5.0](https://github.com/GMOD/bbi-js/compare/v12.4.0...v12.5.0) (2026-12-31)
+
+### Bug Fixes
+
+- A BigBed insertion on the edge of a query is returned ([e0068eb](https://github.com/GMOD/bbi-js/commit/e0068eb6b034549ac570bd5fae77fac9cd9a60f7))
+- Large reads no longer trap in wasm ([521a580](https://github.com/GMOD/bbi-js/commit/521a5802c4ce68b63cd132aecfb59009f4d07c24))
+
+### Documentation
+
+- Describe wasm batches, the node cache's units and BigBed scores ([0bf0af7](https://github.com/GMOD/bbi-js/commit/0bf0af773e312c75c9ca7346c46e5bf6b047353f))
+
 ## [12.4.0](https://github.com/GMOD/bbi-js/compare/v12.3.1...v12.4.0) (2026-12-27)
 
 ### Bug Fixes
