@@ -71,8 +71,8 @@ concatenated stream. A caller therefore cannot pass the API a whole buffer and
 has to make one call per block, hundreds per query. The `DecompressionStream`
 column divided by the block count is **about 100–120 µs per call**, several
 times what the wasm path spends per block. The wasm path calls into wasm **once
-for the whole block group**, through `inflate_raw_batch`, so the gap widens with
-block count rather than with bytes.
+per batch of up to 2,048 blocks**, through `inflate_raw_batch`, so the gap
+widens with block count rather than with bytes.
 
 Two structural points apply on top of the timing:
 
@@ -108,7 +108,7 @@ The crate has three entry points, all in
 Some reads call none of them; [parser-selection.md](./parser-selection.md)
 charts which of the four parsers a given call gets.
 
-**Calls are batched**: one call per block group, not per block
+**Calls are batched**: one call per batch of blocks, not per block
 ([optimizations.md](optimizations.md#decompression)).
 
 **Rust parses BigWig records as well as decompressing them.**

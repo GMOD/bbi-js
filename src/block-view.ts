@@ -3,6 +3,7 @@ import { SharedReadCache } from '@gmod/shared-read-cache'
 import {
   decompressAndParseBigWigBlocks,
   decompressAndParseSummaryBlocks,
+  splitForWasm,
   unzipBatch,
 } from './unzip.ts'
 import {
@@ -1001,16 +1002,22 @@ export class BlockView {
       opts,
       async (data, localBlocks, groupOffset) => {
         if (uncompressBufSize > 0) {
-          const { data: decompressed, offsets } = await unzipBatch(
+          for (const batch of splitForWasm(
             data,
             localBlocks,
             uncompressBufSize,
-          )
-          for (let i = 0; i < localBlocks.length; i++) {
-            visit(
-              decompressed.subarray(offsets[i], offsets[i + 1]),
-              groupOffset + localBlocks[i]!.offset,
+          )) {
+            const { data: decompressed, offsets } = await unzipBatch(
+              batch.data,
+              batch.blocks,
+              uncompressBufSize,
             )
+            for (let i = 0; i < batch.blocks.length; i++) {
+              visit(
+                decompressed.subarray(offsets[i], offsets[i + 1]),
+                groupOffset + batch.offset + batch.blocks[i]!.offset,
+              )
+            }
           }
         } else {
           for (const block of localBlocks) {
@@ -1039,8 +1046,8 @@ export class BlockView {
     return allFeatures
   }
 
-  // Either batch-decompress+parse a whole block group in one fused wasm call
-  // (compressed) or parse each block individually (uncompressed). Returns the
+  // Either batch-decompress+parse a block group in fused wasm calls, one unless
+  // the group is very large (compressed), or parse each block individually (uncompressed). Returns the
   // non-empty chunks; empty chunks are dropped so callers can sum lengths and
   // concatenate directly. The chunk shape T is inferred from the parse functions,
   // which the bigwig/summary callers supply.
@@ -1059,7 +1066,13 @@ export class BlockView {
     }
     await this._forEachBlockGroup(blocks, opts, async (data, localBlocks) => {
       if (uncompressBufSize > 0) {
-        keepNonEmpty(await parseGroup(data, localBlocks))
+        for (const batch of splitForWasm(
+          data,
+          localBlocks,
+          uncompressBufSize,
+        )) {
+          keepNonEmpty(await parseGroup(batch.data, batch.blocks))
+        }
       } else {
         for (const block of localBlocks) {
           keepNonEmpty(

@@ -93,9 +93,9 @@ parses your data between two files that look identical through the API.
 | `inflate_raw_batch` → `parseBigWig/Summary/BigBedBlock` | objects or `searchExtraIndex`, compressed    | wasm inflate, JS object parse                   |
 | `parseBigWig/Summary/BigBedBlock`                       | objects or `searchExtraIndex`, uncompressed  | JS object parse, no wasm                        |
 
-The reader passes every block of a group to `inflate_raw_batch` in one call
-rather than one call per block; [wasm.md](./wasm.md) explains why the batching
-and the fused parse are designed that way.
+The reader passes a group's blocks to `inflate_raw_batch` in batches of up to
+2,048 rather than one call per block; [wasm.md](./wasm.md) explains why the
+batching and the fused parse are designed that way.
 
 ## Why they have to agree
 
