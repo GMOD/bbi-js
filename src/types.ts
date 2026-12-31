@@ -17,7 +17,7 @@ export interface Feature {
   start: number
   /** 0-based half-open end coordinate. */
   end: number
-  /** Signal score (BigWig) or BED score (BigBed). */
+  /** Signal score (BigWig only; a BED score stays in `rest`). */
   score?: number
   /** Raw tab-delimited BED columns 4+ (BigBed only). */
   rest?: string

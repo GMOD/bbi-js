@@ -157,13 +157,18 @@ Inflating takes half of a local query. A Rust/WebAssembly libdeflater module
 does it, ~2.5-3× faster than a pure-JS inflate and ~4-5× faster than the
 platform's `DecompressionStream`; [wasm.md](wasm.md) has the numbers.
 
-**JS calls into wasm once per block group, not once per block**.
-`inflate_raw_batch` takes the whole fetched group plus a `Uint32Array` of
-offsets and lengths and returns one buffer. A query inflating 896 blocks pays
+**JS calls into wasm once per batch of blocks, not once per block**.
+`inflate_raw_batch` takes the bytes of up to 2,048 blocks plus a `Uint32Array`
+of offsets and lengths and returns one buffer. A query inflating 896 blocks pays
 for one call, one allocation and one copy out of wasm memory instead of 896 of
 each. The output buffer is reserved at the true upper bound
 (`blocks × uncompressBufSize`), so it never reallocates inside the grow-only
 wasm heap.
+
+`splitForWasm` keeps that product to 64 MiB per call. Most queries still fit one
+call, but one oversized record sets `uncompressBufSize` for a whole file: at
+ClinVar's 6.75 MB, the 545 blocks of chr17 would reserve 3.4 GiB, and wasm traps
+on an allocation past 2 GiB.
 
 ## Parsing records
 
@@ -308,10 +313,9 @@ bytes rather than entries, and size it above one query's working set or not at
 all.
 
 Whether the repeated inflate is worth caching here is a measurement bbi-js still
-has to make, on a pan rather than on a cold query. The caches listed above weigh
-**entries**, so a block cache weighed in bytes cannot share a budget with them
-or with bam's. A `SharedBudget` totals its members, so mixing units bounds
-neither.
+has to make, on a pan rather than on a cold query. The R-tree node cache already
+weighs bytes against the caller's `cacheBudget`, so a block cache weighed in
+bytes could share that budget.
 
 **bbi-js parses BigBed in JS.** BigBed records are variable-width and contain a
 string, so bbi-js inflates them in wasm and parses them in JS, and has no

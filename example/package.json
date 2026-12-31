@@ -8,6 +8,6 @@
     "fetch": "node fetch-bigwig.mjs"
   },
   "dependencies": {
-    "@gmod/bbi": "^8.1.1"
+    "@gmod/bbi": "^12.4.0"
   }
 }
