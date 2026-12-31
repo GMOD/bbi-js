@@ -1,3 +1,9 @@
+## [12.6.0](https://github.com/GMOD/bbi-js/compare/v12.5.0...v12.6.0) (2026-12-31)
+
+### Chores
+
+- Libdeflate 1.26.0 -> 1.27.1, wasm-bindgen 0.2.127 -> 0.2.132 ([5533212](https://github.com/GMOD/bbi-js/commit/5533212f4515870edf2392e4dd0f6ce15db768ea))
+
 ## [12.5.0](https://github.com/GMOD/bbi-js/compare/v12.4.0...v12.5.0) (2026-12-31)
 
 ### Bug Fixes
