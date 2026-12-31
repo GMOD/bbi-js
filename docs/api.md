@@ -288,6 +288,10 @@ fit a fixed-width typed array. Use `getFeatures`/`getFeaturesMulti` instead.
 bbi-js always reads BigBed at base resolution, so it accepts `scale` and
 `basesPerSpan` but ignores them, along with any zoom levels `bedToBigBed` wrote.
 
+A zero-length record (`start === end`, an insertion) on either edge of a region
+is returned, as UCSC's tools do. Two adjacent regions meeting at an insertion
+both return it, under the same `uniqueId`.
+
 ### `searchExtraIndex(name, opts?)`
 
 Searches the BigBed

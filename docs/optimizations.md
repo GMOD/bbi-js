@@ -80,7 +80,9 @@ read, as in the B+ tree.
 
 Overlap uses UCSC's lexicographic half-open test on `(chrom, base)` pairs, and
 the comparisons have to stay strict. Inclusive bounds pull in nodes that merely
-abut the query and contribute no features.
+abut the query and contribute no features. BigBed is the exception. It widens
+the lookup by a base on each side, as UCSC does, because a node that abuts the
+query can hold a zero-length insertion on its edge.
 
 ### Adjacent data blocks coalesce into one read
 

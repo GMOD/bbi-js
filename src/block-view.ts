@@ -102,6 +102,13 @@ function coordFilter(s1: number, e1: number, s2: number, e2: number): boolean {
   return s1 < e2 && e1 > s2
 }
 
+// A zero-length BigBed record (an insertion) on either edge of the query, which
+// coordFilter rejects. Two windows meeting at an insertion would otherwise both
+// miss it. UCSC's bigBedIntervalQuery keeps these too.
+function isInsertionAtEdge(start: number, end: number, request: CoordRequest) {
+  return start === end && (start === request.start || start === request.end)
+}
+
 // Mean score over the valid bases of a summary interval. When validCnt is 0
 // there are no valid bases and sumData is likewise 0, so returning sumData
 // matches the wasm summary parser (crate/src/lib.rs) and keeps the JS and wasm
@@ -242,7 +249,8 @@ function parseBigBedBlock(
     if (
       !request ||
       (chromId === request.chrId &&
-        coordFilter(start, end, request.start, request.end))
+        (coordFilter(start, end, request.start, request.end) ||
+          isInsertionAtEdge(start, end, request)))
     ) {
       // the block's file offset plus the record's offset within it is unique
       // across the file
@@ -631,15 +639,18 @@ export class BlockView {
     // (endChrom, endBase)). Overlap is the lexicographic half-open test UCSC's
     // cirTreeOverlaps uses: (chrId, start) < (endChrom, endBase) and (chrId, end)
     // > (startChrom, startBase). Comparisons must stay strict - inclusive bounds
-    // pull in nodes that merely abut the query and contribute no features.
+    // pull in nodes that merely abut the query and contribute no features. BigBed
+    // widens the query by a base on each side, since a node that abuts it can
+    // hold an insertion on its edge (see isInsertionAtEdge).
+    const pad = this.blockType === 'bigbed' ? 1 : 0
     const blockIntersectsQuery = (
       startChrom: number,
       startBase: number,
       endChrom: number,
       endBase: number,
     ) =>
-      (startChrom < chrId || (startChrom === chrId && startBase < end)) &&
-      (endChrom > chrId || (endChrom === chrId && endBase > start))
+      (startChrom < chrId || (startChrom === chrId && startBase < end + pad)) &&
+      (endChrom > chrId || (endChrom === chrId && endBase > start - pad))
 
     const blocks: Block[] = []
     let currentOffsets = [this.rTreeOffset + 48]
